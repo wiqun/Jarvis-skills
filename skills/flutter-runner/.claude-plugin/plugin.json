@@ -1,0 +1,5 @@
+{
+  "name": "flutter-runner",
+  "description": "Detect and select the appropriate Flutter/Dart executable in a project, then execute commands",
+  "keywords": ["flutter", "dart", "fvm"]
+}

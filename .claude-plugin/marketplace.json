@@ -1,0 +1,17 @@
+{
+  "name": "jarvis-skills",
+  "owner": {
+    "name": "Jarvis"
+  },
+  "metadata": {
+    "description": "A collection of Claude Code skills"
+  },
+  "plugins": [
+    {
+      "name": "flutter-runner",
+      "source": "./skills/flutter-runner",
+      "description": "Detect and select the appropriate Flutter/Dart executable in a project, then execute commands",
+      "strict": false
+    }
+  ]
+}
