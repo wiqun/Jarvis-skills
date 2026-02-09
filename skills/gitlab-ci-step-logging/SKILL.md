@@ -11,8 +11,27 @@ Every step's `main.py` uses Python `logging` with two handlers:
 
 | Handler | Target | Level | Format |
 |---------|--------|-------|--------|
-| FileHandler | `{project_dir}/build/log/{step_name}.log` | DEBUG | `%(asctime)s [%(levelname)s] %(message)s` |
+| FileHandler | `{project_dir}/build/log/{job_name}/{step_name}.log` | DEBUG | `%(asctime)s [%(levelname)s] %(message)s` |
 | StreamHandler | console (stdout) | INFO | `%(message)s` |
+
+### Passing `CI_JOB_NAME_SLUG` via step.yml
+
+`CI_JOB_NAME_SLUG` is a GitLab job-level context variable. In `step.yml`, directly reference `${{ job.CI_JOB_NAME_SLUG }}` in the exec command and pass it to the Python script via `--job-name`:
+
+```yaml
+spec:
+  inputs:
+    # ... other inputs
+  exec:
+    command:
+      - uv
+      - run
+      - main.py
+      - --project-dir
+      - ${{ job.project_dir }}
+      - --job-name
+      - ${{ job.CI_JOB_NAME_SLUG }}
+```
 
 ## Setup Pattern
 
@@ -21,8 +40,8 @@ import logging
 
 logger = logging.getLogger("step-name")
 
-def setup_logging(project_dir):
-    log_dir = os.path.join(project_dir, "build", "log")
+def setup_logging(project_dir, job_name):
+    log_dir = os.path.join(project_dir, "build", "log", job_name)
     os.makedirs(log_dir, exist_ok=True)
 
     log_file = os.path.join(log_dir, "step_name.log")
@@ -42,22 +61,23 @@ def setup_logging(project_dir):
 
 ## main() Integration
 
-1. Parse args first (argparse)
+1. Parse args first (argparse), including `--job-name`
 2. Validate `project_dir` exists — use `print(..., file=sys.stderr)` before logging is ready
-3. Call `setup_logging(args.project_dir)`
+3. Call `setup_logging(args.project_dir, args.job_name)`
 4. Use `logger.*` for all subsequent output
 
 ```python
 def main():
     parser = argparse.ArgumentParser(...)
     parser.add_argument("--project-dir", required=True, ...)
+    parser.add_argument("--job-name", required=True, help="CI_JOB_NAME_SLUG for log directory")
     args = parser.parse_args()
 
     if not os.path.exists(args.project_dir):
         print(f"项目目录不存在: {args.project_dir}", file=sys.stderr)
         sys.exit(1)
 
-    setup_logging(args.project_dir)
+    setup_logging(args.project_dir, args.job_name)
     # ... rest of logic uses logger
 ```
 
@@ -71,10 +91,10 @@ def main():
 
 ## Saving Debug Data
 
-Save intermediate data (JSON, etc.) to the same `build/log/` directory:
+Save intermediate data (JSON, etc.) to the same `build/log/{job_name}/` directory:
 
 ```python
-log_dir = os.path.join(project_dir, "build", "log")
+log_dir = os.path.join(project_dir, "build", "log", job_name)
 data_path = os.path.join(log_dir, "data_name.json")
 try:
     with open(data_path, 'w', encoding='utf-8') as f:
@@ -86,14 +106,19 @@ except OSError as e:
 
 ## Artifact Retention
 
-The consuming `.gitlab-ci.yml` should configure:
+The consuming GitLab CI job must configure artifacts to retain log files:
 
 ```yaml
 artifacts:
+  name: log
   paths:
-    - build/log/
+    - build/log/*.log
   expire_in: 1 day
+  when: always
 ```
+
+- If you are modifying the GitLab CI job (e.g., `template.yml`), add this `artifacts` block to the job definition.
+- If you are only modifying the step (`step.yml` / `main.py`) without touching the job, remind the user that the job needs this `artifacts` configuration.
 
 ## Migrating from print()
 
